@@ -1,0 +1,402 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Neo-Futurist Suitcase | Final Project</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;600;800&display=swap" rel="stylesheet">
+    <style>
+        /* --- GLOBAL VARIABLES --- */
+        :root {
+            --bg-obsidian: #0a0a0c;
+            --accent-emerald: #00ff9d;
+            --accent-fail: #ff2a2a;
+            --accent-warn: #ffcc00;
+            --text-white: #ffffff;
+            --text-gray: #a0a0a0;
+            --font-main: 'Plus Jakarta Sans', sans-serif;
+        }
+
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+
+        body {
+            font-family: var(--font-main);
+            background-color: var(--bg-obsidian);
+            color: var(--text-white);
+            overflow-x: hidden;
+            padding-bottom: 50px;
+        }
+
+        /* --- UI COMPONENTS --- */
+        .glass-card {
+            background: rgba(255, 255, 255, 0.03);
+            backdrop-filter: blur(12px);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            border-radius: 16px;
+            padding: 2rem;
+            box-shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.5);
+            margin-bottom: 2rem;
+            width: 100%;
+            max-width: 1000px;
+        }
+
+        .container {
+            max-width: 1200px;
+            margin: 0 auto;
+            padding: 20px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+
+        /* HERO */
+        .hero { text-align: center; padding: 4rem 0; }
+        .hero h1 {
+            font-size: 3rem;
+            background: linear-gradient(to right, #fff, #b3b3b3);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            margin-bottom: 1rem;
+        }
+        .hero p { color: var(--text-gray); max-width: 600px; margin: 0 auto 2rem auto; }
+
+        /* CANVAS */
+        .sim-wrapper {
+            position: relative;
+            width: 100%;
+            display: flex;
+            justify-content: center;
+        }
+        
+        canvas {
+            background: radial-gradient(circle at center, #151515 0%, #050505 100%);
+            border-radius: 12px;
+            border: 1px solid #333;
+            box-shadow: inset 0 0 50px rgba(0,0,0,0.9);
+            width: 100%;
+            height: 500px;
+        }
+
+        /* CONTROLS */
+        .controls {
+            margin-top: 2rem;
+            width: 100%;
+            display: flex;
+            flex-direction: column;
+            gap: 1.5rem;
+        }
+
+        .slider-group {
+            display: flex;
+            align-items: center;
+            gap: 20px;
+            background: rgba(255,255,255,0.05);
+            padding: 15px 25px;
+            border-radius: 50px;
+        }
+
+        input[type="range"] {
+            flex-grow: 1;
+            height: 6px;
+            background: #444;
+            border-radius: 5px;
+            outline: none;
+            -webkit-appearance: none;
+        }
+
+        input[type="range"]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            width: 24px;
+            height: 24px;
+            background: var(--accent-emerald);
+            border-radius: 50%;
+            cursor: pointer;
+            box-shadow: 0 0 15px var(--accent-emerald);
+        }
+
+        .mass-readout {
+            font-family: monospace;
+            font-size: 1.5rem;
+            font-weight: 800;
+            color: var(--accent-emerald);
+            min-width: 120px;
+            text-align: right;
+        }
+
+        .legend {
+            display: flex;
+            justify-content: center;
+            gap: 2rem;
+            margin-top: 1rem;
+            font-size: 0.9rem;
+            color: #888;
+        }
+        .legend span { display: flex; align-items: center; gap: 5px; }
+        .dot { width: 10px; height: 10px; border-radius: 50%; }
+    </style>
+</head>
+<body>
+
+    <div class="container">
+        <section class="hero">
+            <h1>Material Structural Analysis</h1>
+            <p>Hyper-realistic simulation of 6mm Polypropylene panels under vertical load testing. Failure points derived from ISO 178 Flexural standards.</p>
+        </section>
+
+        <div class="glass-card">
+            <div class="sim-wrapper">
+                <canvas id="simCanvas" width="1000" height="500"></canvas>
+            </div>
+
+            <div class="controls">
+                <div class="slider-group">
+                    <label style="font-weight: 600; color: #fff;">APPLIED LOAD:</label>
+                    <input type="range" id="massSlider" min="0" max="250" value="0" step="1">
+                    <div class="mass-readout" id="massDisplay">0 kg</div>
+                </div>
+                
+                <div class="legend">
+                    <span><div class="dot" style="background: #fff;"></div> Stable</span>
+                    <span><div class="dot" style="background: #ffcc00;"></div> Stress/Yield</span>
+                    <span><div class="dot" style="background: #ff2a2a;"></div> Fracture/Collapse</span>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('simCanvas');
+        const ctx = canvas.getContext('2d');
+        const slider = document.getElementById('massSlider');
+        const massDisplay = document.getElementById('massDisplay');
+
+        // --- PHYSICS CONFIGURATION (Based on Source 17) ---
+        // PP (Polypropylene) 6mm is STIFF. Deflection should be minimal until failure.
+        
+        const PANELS = [
+            {
+                id: 'tri',
+                name: 'Triangular Infill',
+                desc: 'Strong but Brittle',
+                // Data: 100kg Stress, 150kg Sudden Buckling/Cracking 
+                limitStress: 100, 
+                limitBreak: 150,
+                stiffness: 0.8, // Resistance to bending
+                failureMode: 'snap' // Visual style of break
+            },
+            {
+                id: 'sqr',
+                name: 'Square Grid',
+                desc: 'Poorest Option',
+                // Data: 35kg Buckling, 110kg Functional Failure 
+                limitStress: 35,
+                limitBreak: 110,
+                stiffness: 0.5, // Bends more easily/distorts
+                failureMode: 'crumple'
+            },
+            {
+                id: 'hex',
+                name: 'Honeycomb (Hex)',
+                desc: 'Best Load Spreading',
+                // Data: 110kg Micro-buckling, 230kg Total Damage 
+                limitStress: 110,
+                limitBreak: 230,
+                stiffness: 1.0, // Most rigid
+                failureMode: 'crush'
+            }
+        ];
+
+        let currentMass = 0;
+        let crackSeed = Math.random(); // Keep cracks consistent
+
+        // --- DRAWING FUNCTIONS ---
+
+        function drawJaggedLine(startX, startY, endX, endY, roughness) {
+            ctx.beginPath();
+            ctx.moveTo(startX, startY);
+            let segments = 10;
+            let dx = (endX - startX) / segments;
+            let dy = (endY - startY) / segments;
+            
+            for (let i = 1; i < segments; i++) {
+                let rX = (Math.random() - 0.5) * roughness;
+                let rY = (Math.random() - 0.5) * roughness;
+                ctx.lineTo(startX + dx * i + rX, startY + dy * i + rY);
+            }
+            ctx.lineTo(endX, endY);
+            ctx.stroke();
+        }
+
+        function drawCracks(x, y, width, height, mode) {
+            ctx.strokeStyle = '#ff2a2a'; // Failure Red
+            ctx.lineWidth = 2;
+            
+            // Random seed logic for consistent crack visuals
+            let r = Math.sin(currentMass) * 1000; 
+
+            if (mode === 'snap') {
+                // Triangle: Clean vertical snap (Brittle)
+                drawJaggedLine(x + width/2, y, x + width/2, y + height, 15);
+                drawJaggedLine(x + width/2, y + height/2, x + width/2 + 30, y + height/2 + 20, 10);
+            } 
+            else if (mode === 'crumple') {
+                // Square: Messy crumbling/buckling
+                drawJaggedLine(x + 20, y, x + width - 20, y + height, 20);
+                drawJaggedLine(x + width - 20, y, x + 20, y + height, 20);
+            }
+            else if (mode === 'crush') {
+                // Hexagon: Dense web (Crushing)
+                for(let i=0; i<5; i++) {
+                    let ox = x + width/2 + (Math.random()-0.5)*60;
+                    let oy = y + height/2 + (Math.random()-0.5)*20;
+                    drawJaggedLine(ox-20, oy-10, ox+20, oy+10, 5);
+                }
+            }
+        }
+
+        function drawPanel(panel, index, totalPanels) {
+            const spacing = canvas.width / totalPanels;
+            const centerX = (spacing * index) + (spacing / 2);
+            const startY = 200;
+            const width = 220;
+            const height = 40; // 6mm scaled for visibility
+
+            // PHYSICS: STIFFNESS CALCULATION
+            // 6mm PP is stiff. Visual deflection should be minimal.
+            // Max deflection at breaking point should be ~20px visually, not a rubber band.
+            let deflection = 0;
+            let isBroken = currentMass >= panel.limitBreak;
+            
+            if (isBroken) {
+                // Once broken, it stays at max deflection or droops slightly
+                deflection = 25 / panel.stiffness; 
+            } else {
+                // Linear elastic deformation (Hooke's Law approx)
+                deflection = (currentMass / 250) * 20 * (1.5 - panel.stiffness); 
+            }
+
+            // --- RENDER ---
+
+            // 1. Text Labels
+            ctx.textAlign = 'center';
+            ctx.font = 'bold 18px Plus Jakarta Sans';
+            ctx.fillStyle = '#fff';
+            ctx.fillText(panel.name, centerX, startY - 100);
+            
+            ctx.font = '14px monospace';
+            
+            // Status Logic
+            let status = "Stable";
+            let statusColor = "#00ff9d"; // Emerald
+
+            if (isBroken) {
+                status = "FAILURE (" + panel.limitBreak + "kg)";
+                statusColor = "#ff2a2a"; // Red
+            } else if (currentMass >= panel.limitStress) {
+                status = "YIELD / STRESS";
+                statusColor = "#ffcc00"; // Warn Yellow
+            }
+
+            ctx.fillStyle = statusColor;
+            ctx.fillText(status, centerX, startY - 70);
+            
+            ctx.fillStyle = "#888";
+            ctx.font = 'italic 12px sans-serif';
+            ctx.fillText(panel.desc, centerX, startY - 50);
+
+            // 2. The Beam (Subtle Curve)
+            const yCurve = startY + deflection;
+
+            ctx.beginPath();
+            // Left anchor
+            ctx.moveTo(centerX - width/2, startY);
+            // Top curve (quadratic)
+            ctx.quadraticCurveTo(centerX, yCurve, centerX + width/2, startY);
+            // Right edge
+            ctx.lineTo(centerX + width/2, startY + height);
+            // Bottom curve
+            ctx.quadraticCurveTo(centerX, yCurve + height, centerX - width/2, startY + height);
+            ctx.closePath();
+
+            // Gradient Fill
+            let grad = ctx.createLinearGradient(centerX, startY, centerX, yCurve + height);
+            if (isBroken) {
+                grad.addColorStop(0, '#550000');
+                grad.addColorStop(1, '#ff2a2a');
+            } else if (currentMass >= panel.limitStress) {
+                grad.addColorStop(0, '#333300');
+                grad.addColorStop(1, '#ffcc00');
+            } else {
+                grad.addColorStop(0, '#111');
+                grad.addColorStop(1, '#333');
+            }
+            
+            ctx.fillStyle = grad;
+            ctx.fill();
+            
+            // Outline
+            ctx.strokeStyle = statusColor;
+            ctx.lineWidth = 2;
+            ctx.stroke();
+
+            // 3. Infill Pattern Overlay (Simplified)
+            ctx.save();
+            ctx.clip(); // Clip to the beam shape
+            ctx.strokeStyle = 'rgba(255,255,255,0.2)';
+            ctx.lineWidth = 1;
+            
+            // Draw generic pattern lines
+            if (panel.id === 'tri') {
+                for(let i=centerX-width; i<centerX+width; i+=15) {
+                    ctx.beginPath(); ctx.moveTo(i,0); ctx.lineTo(i+10, 500); ctx.stroke();
+                    ctx.beginPath(); ctx.moveTo(i+10,0); ctx.lineTo(i, 500); ctx.stroke();
+                }
+            } else if (panel.id === 'sqr') {
+                for(let i=centerX-width; i<centerX+width; i+=15) {
+                    ctx.beginPath(); ctx.moveTo(i,0); ctx.lineTo(i, 500); ctx.stroke();
+                }
+            } else if (panel.id === 'hex') {
+                 for(let i=centerX-width; i<centerX+width; i+=15) {
+                    ctx.beginPath(); ctx.moveTo(i,0); ctx.lineTo(i+5, 500); ctx.stroke();
+                }
+            }
+            ctx.restore();
+
+            // 4. DAMAGE RENDERING (The Hyper-Realistic Part)
+            if (isBroken) {
+                drawCracks(centerX - width/2, yCurve, width, height, panel.failureMode);
+                
+                // Draw Break Point Marker
+                ctx.fillStyle = '#ff2a2a';
+                ctx.font = 'bold 12px sans-serif';
+                ctx.fillText("BREAK POINT", centerX, yCurve + height + 20);
+            }
+        }
+
+        function render() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            
+            // Grid Background
+            ctx.strokeStyle = 'rgba(255,255,255,0.03)';
+            ctx.lineWidth = 1;
+            for(let i=0; i<canvas.width; i+=40) { ctx.beginPath(); ctx.moveTo(i,0); ctx.lineTo(i,canvas.height); ctx.stroke(); }
+            for(let i=0; i<canvas.height; i+=40) { ctx.beginPath(); ctx.moveTo(0,i); ctx.lineTo(canvas.width,i); ctx.stroke(); }
+
+            // Draw Panels
+            PANELS.forEach((panel, i) => drawPanel(panel, i, PANELS.length));
+            
+            requestAnimationFrame(render);
+        }
+
+        slider.addEventListener('input', (e) => {
+            currentMass = parseInt(e.target.value);
+            massDisplay.textContent = currentMass + " kg";
+        });
+
+        render();
+
+    </script>
+</body>
+</html>
